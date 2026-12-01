@@ -594,3 +594,33 @@ th.maptd, td.maptd { width: 36px; text-align: center; }
 /* overlays */
 [data-theme="dark"] .overlay { background: rgba(0, 0, 0, 0.5); }
 [data-theme="dark"] .drawer { box-shadow: -8px 0 24px rgba(0, 0, 0, 0.5); }
+
+/* ---- v2.3: Genie drill-in + map explainer ---- */
+.genie-top {
+  display: block; width: 100%; text-align: left; margin-top: 10px; padding: 10px 12px;
+  background: var(--panel); border: 1px solid var(--dbx-orange); border-left-width: 4px; border-radius: 8px;
+  cursor: pointer; font: inherit; color: var(--ink);
+}
+.genie-top:hover { background: #fff5f3; }
+.genie-top-k { font-size: 10px; letter-spacing: .06em; text-transform: uppercase; color: var(--dbx-orange-dark); font-weight: 600; }
+.genie-top-t { font-size: 15px; font-weight: 600; margin-top: 2px; }
+.genie-top-m { display: flex; gap: 12px; font-size: 12px; color: var(--muted); margin-top: 4px; align-items: baseline; }
+.genie-top-m strong { color: var(--green); font-size: 14px; }
+.genie-top-cta { font-size: 12px; color: var(--dbx-orange-dark); font-weight: 600; margin-top: 6px; }
+.chat-result tr.link { cursor: pointer; }
+.chat-result tr.link:hover td { background: #fff5f3; }
+.chat-result td.go { color: var(--dbx-orange-dark); font-weight: 600; }
+.chat-more { margin: 4px 8px 6px; background: none; border: 0; color: var(--dbx-orange-dark); font-size: 12px; cursor: pointer; }
+[data-theme="dark"] .genie-top { color: #e6edf3; }
+[data-theme="dark"] .genie-top:hover, [data-theme="dark"] .chat-result tr.link:hover td { background: #2b1714; }
+[data-theme="dark"] .genie-top-k, [data-theme="dark"] .genie-top-cta,
+[data-theme="dark"] .chat-result td.go, [data-theme="dark"] .chat-more { color: #ff8f7a; }
+[data-theme="dark"] .genie-top-m strong { color: #5fd08a; }
+.viz-explain {
+  position: absolute; left: 18px; top: 56px; max-width: 380px; pointer-events: none;
+  background: rgba(18, 28, 40, 0.85); border: 1px solid #2a3846; color: #c9d5e0;
+  font-size: 12px; line-height: 1.45; padding: 10px 12px; border-radius: 8px;
+}
+.viz-explain strong { color: #fff; }
+.viz.light .viz-explain { background: rgba(255, 255, 255, 0.95); border-color: var(--line); color: var(--muted); }
+.viz.light .viz-explain strong { color: var(--ink); }

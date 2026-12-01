@@ -1,13 +1,13 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import type { Filters, FilterOptions, QueueRow } from './types';
-import { getFilters, getQueue, getMe, locateOnMap, getSummary } from './api';
+import { getFilters, getQueue, getMe, locateOnMap, getSummary, getBlocks } from './api';
 import type { Summary } from './api';
 import FiltersPanel from './components/Filters';
 import MatchQueue from './components/MatchQueue';
 import GroupDetail from './components/GroupDetail';
 import ChatPanel from './components/ChatPanel';
 import type { MapRequest } from './components/ChatPanel';
-import type { MapFocus } from './components/viz/types';
+import type { BlockInfo, MapFocus } from './components/viz/types';
 import type { ThemeName } from './components/viz/theme';
 import EmbeddingView from './components/EmbeddingView';
 import DecisionStrip from './components/DecisionStrip';
@@ -53,6 +53,7 @@ export default function App() {
   const [lastQuestion, setLastQuestion] = useState<string | null>(null);
   const [focus, setFocus] = useState<MapFocus | null>(null);
   const [mapCtl, setMapCtl] = useState<HTMLElement | null>(null);
+  const [blocks, setBlocks] = useState<BlockInfo[]>([]); // part families, biggest savings first
   const nonce = useRef(0);
   // App-wide light/dark theme (the map follows it). Applied to <html> so the page background matches.
   const [theme, setTheme] = useState<ThemeName>(
@@ -66,6 +67,7 @@ export default function App() {
   useEffect(() => {
     getFilters().then(setOptions).catch((e) => setErr(String(e)));
     getMe().then((m) => setReviewer(m.reviewer)).catch(() => {});
+    getBlocks().then(setBlocks).catch(() => {});
   }, []);
 
   useEffect(() => { if (view === 'map') setMapMounted(true); }, [view]);
@@ -118,30 +120,37 @@ export default function App() {
     prevCatMat.current = key;
     const { part_category: cat, material: mat } = filters;
     nonce.current += 1;
-    if (cat && mat) setFocus({ nonce: nonce.current, scope: `${cat}|${mat}`, label: `Filter: ${cat} · ${mat}` });
-    else if (cat) setFocus({ nonce: nonce.current, scope: 'global', categories: [cat], label: `Filter: ${cat}` });
+    const top = blocks.find((b) => b.part_category === cat && (!mat || b.material === mat));
+    if (cat && top) setFocus({ nonce: nonce.current, scope: top.block_key, label: `Filter: ${top.part_category} · ${top.material}` });
     else setFocus(null);
-  }, [filters]);
+  }, [filters]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // One entry point for the queue, group drawer and Genie to point the map at something.
   const showOnMap = async (req: MapRequest) => {
+    // The map shows one part family at a time, so every request resolves to a single block.
     if (req.blocks?.length || req.categories?.length) {
-      focusMap({ scope: 'global', label: req.label, blocks: req.blocks, categories: req.categories });
+      const b = req.blocks?.length
+        ? blocks.find((x) => req.blocks!.includes(x.block_key))
+        : blocks.find((x) => req.categories!.includes(x.part_category));
+      if (!b) { toast('Nothing from that result is on the map'); return; }
+      focusMap({ scope: b.block_key, label: `${b.part_category} · ${b.material}` });
       return;
     }
     try {
+      // Several groups: drill into the first (top-ranked) one.
       const loc = await locateOnMap({
-        group_ids: req.groupIds, part_ids: req.partIds, part_numbers: req.partNumbers,
+        group_ids: req.groupIds?.slice(0, 1), part_ids: req.groupIds?.length ? [] : req.partIds?.slice(0, 1),
+        part_numbers: req.groupIds?.length || req.partIds?.length ? [] : req.partNumbers?.slice(0, 1),
       });
       if (!loc.part_ids.length) { toast('Nothing from that result is on the map'); return; }
-      const oneBlock = loc.blocks.length === 1 ? loc.blocks[0].block_key : null;
       setOpenGroup(null);
+      toggleChat(false); // give the close-up the full width; the chat keeps its history
       focusMap({
-        scope: oneBlock ?? 'global',
+        scope: loc.blocks[0].block_key,
         label: req.label,
         partIds: loc.part_ids,
         groupIds: loc.group_ids,
-        autoSelect: loc.group_ids.length === 1,
+        autoSelect: true,
       });
     } catch (e) {
       toast(`Could not locate on map: ${e}`);
@@ -192,7 +201,7 @@ export default function App() {
           <div className="toolbar">
             <div className="seg">
               <button className={view === 'queue' ? 'on' : ''} onClick={() => setView('queue')}>Match Queue</button>
-              <button className={view === 'map' ? 'on' : ''} onClick={() => setView('map')}>Similarity Map</button>
+              <button className={view === 'map' ? 'on' : ''} onClick={() => setView('map')}>How matching works</button>
             </div>
             <span className="count">
               <strong>{total.toLocaleString()}</strong> match groups
@@ -214,19 +223,7 @@ export default function App() {
                   <option value="asc">Asc</option>
                 </select>
               </span>
-            ) : (
-              <button
-                className="btn"
-                disabled={!rows.length}
-                title="Highlight the groups currently in the queue (filters + sort)"
-                onClick={() => showOnMap({
-                  label: `Top ${rows.length} queue groups (${money(rows.reduce((a, r) => a + (r.savings_potential || 0), 0))}/yr)`,
-                  groupIds: rows.map((r) => r.group_id),
-                })}
-              >
-                ◎ Queue on map
-              </button>
-            )}
+            ) : null}
             <div ref={setMapCtl} className="map-ctl" style={view === 'map' ? undefined : { display: 'none' }} />
           </div>
 
@@ -243,6 +240,7 @@ export default function App() {
           {mapMounted && (
             <div className="map-wrap" style={view === 'map' ? undefined : { display: 'none' }}>
               <EmbeddingView
+                blocks={blocks}
                 onOpenGroup={setOpenGroup}
                 focus={focus}
                 onClearFocus={() => setFocus(null)}

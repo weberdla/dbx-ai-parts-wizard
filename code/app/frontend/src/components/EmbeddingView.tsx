@@ -3,10 +3,8 @@ import { createPortal } from 'react-dom';
 import * as THREE from 'three';
 import R3FPointCloud from './viz/R3FPointCloud';
 import type { BlockInfo, CloseupView, FlyTo, MapFocus, NeighborsResponse, ProjectionPayload, Ray } from './viz/types';
-import { getBlocks, getProjection, getNeighbors, getCloseup, setDisposition } from '../api';
+import { getProjection, getNeighbors, getCloseup, setDisposition } from '../api';
 import { THEMES, type ThemeName } from './viz/theme';
-
-type ColorBy = 'category' | 'plant' | 'group' | 'savings' | 'gt_label';
 
 const MAX_OVERLAY = 2500; // above this, focus only dims the rest (no enlarged overlay)
 
@@ -26,6 +24,7 @@ function hexRgb(hex: string, bg: THREE.Color, out: Float32Array, i: number, f = 
 }
 
 interface Props {
+  blocks: BlockInfo[]; // part families (category · material), biggest savings first
   onOpenGroup: (groupId: string) => void;
   focus: MapFocus | null; // set by filters, queue, group drawer or Genie
   onClearFocus: () => void;
@@ -34,11 +33,9 @@ interface Props {
   themeName: ThemeName; // app-wide light/dark theme
 }
 
-export default function EmbeddingView({ onOpenGroup, focus, onClearFocus, controlsEl, onValidated, themeName }: Props) {
-  const [blocks, setBlocks] = useState<BlockInfo[]>([]);
-  const [scope, setScope] = useState<string>('global'); // 'global' or a block_key
-  const [method, setMethod] = useState<'umap' | 'pca'>('umap');
-  const [colorBy, setColorBy] = useState<ColorBy>('category');
+export default function EmbeddingView({ blocks, onOpenGroup, focus, onClearFocus, controlsEl, onValidated, themeName }: Props) {
+  // One part family (block_key) at a time; the whole-catalog view is intentionally not offered.
+  const [scope, setScope] = useState<string>('');
   const [data, setData] = useState<ProjectionPayload | null>(null);
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -46,7 +43,6 @@ export default function EmbeddingView({ onOpenGroup, focus, onClearFocus, contro
   const [selected, setSelected] = useState<number | null>(null);
   const [nbrs, setNbrs] = useState<NeighborsResponse | null>(null);
   const [nbrErr, setNbrErr] = useState<string | null>(null);
-  const [autoRotate, setAutoRotate] = useState(true);
   const [flyTo, setFlyTo] = useState<FlyTo | null>(null);
   const handledFocus = useRef<number>(-1); // focus nonce already flown to / auto-selected
   const [closeup, setCloseup] = useState<CloseupView | null>(null);
@@ -54,34 +50,29 @@ export default function EmbeddingView({ onOpenGroup, focus, onClearFocus, contro
   const [approved, setApproved] = useState<Record<string, boolean>>({});
   const flyNonce = useRef(100000);
   const theme = THEMES[themeName] ?? THEMES.dark;
-  const PALETTE = theme.palette, MUTED = theme.muted, GT_COLORS = theme.gt;
+  const PALETTE = theme.palette, MUTED = theme.muted;
 
-  useEffect(() => { getBlocks().then(setBlocks).catch((e) => setErr(String(e))); }, []);
+  // Open on the highest-savings family until something points the map elsewhere.
+  useEffect(() => { if (!scope && !focus && blocks.length) setScope(blocks[0].block_key); }, [blocks]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // An external focus picks the scope; the projection effect below loads it.
   useEffect(() => {
     if (!focus) return;
     setScope(focus.scope);
     setSelected(null); setNbrs(null);
-    setAutoRotate(false);
+   
   }, [focus?.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const reqId = useRef(0);
   useEffect(() => {
+    if (!scope || scope === 'global') return;
     setLoading(true); setErr(null); setSelected(null); setNbrs(null);
-    const isGlobal = scope === 'global';
     const id = ++reqId.current; // ignore stale responses if the scope changes mid-flight
-    getProjection(isGlobal ? 'global' : 'block', isGlobal ? undefined : scope, method)
-      .then((d) => {
-        if (id !== reqId.current) return;
-        setData(d);
-        if (!isGlobal && colorBy === 'category') setColorBy('group');
-        if (isGlobal && colorBy === 'group') setColorBy('category');
-      })
+    getProjection('block', scope, 'umap')
+      .then((d) => { if (id === reqId.current) setData(d); })
       .catch((e) => setErr(String(e)))
       .finally(() => setLoading(false));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scope, method]);
+  }, [scope]);
 
   const positions = useMemo(() => {
     if (!data) return new Float32Array();
@@ -196,7 +187,7 @@ export default function EmbeddingView({ onOpenGroup, focus, onClearFocus, contro
 
   const openCloseup = (groupId: string, anchor?: [number, number, number]) => {
     const at = anchor ?? anchorOf(groupId);
-    setCuLoading(true); setAutoRotate(false); setHover(null);
+    setCuLoading(true); setHover(null);
     getCloseup(groupId, 6)
       .then((d) => {
         // Size the layout so the threshold sphere and the nearest look-alikes are all in frame.
@@ -227,7 +218,7 @@ export default function EmbeddingView({ onOpenGroup, focus, onClearFocus, contro
   }, [closeup, closeCloseup]);
 
   // A new scope or a cleared focus ends the close-up.
-  useEffect(() => { setCloseup(null); }, [scope, method]);
+  useEffect(() => { setCloseup(null); }, [scope]);
   const hadFocus = useRef(false);
   useEffect(() => {
     if (focus) { hadFocus.current = true; return; }
@@ -267,34 +258,10 @@ export default function EmbeddingView({ onOpenGroup, focus, onClearFocus, contro
     const bg = new THREE.Color(theme.bg);
     // Dim everything outside the focus (or everything when a point is selected).
     const dimOf = (i: number) => (selected != null ? 0.35 : focusSet && !focusSet.has(i) ? 0.22 : 1);
-    if (colorBy === 'category' || colorBy === 'plant') {
-      const key = colorBy === 'category' ? 'category' : 'plant';
-      const names = data.dicts[key];
-      names.forEach((nm, i) => legend.push({ label: nm, color: PALETTE[i % PALETTE.length] }));
-      for (let i = 0; i < n; i++) { const k = col[key][i]; hexRgb(k < 0 ? MUTED : PALETTE[k % PALETTE.length], bg, c, i, dimOf(i)); }
-    } else if (colorBy === 'group') {
-      legend.push({ label: 'In a match group (one color per group)', color: PALETTE[0] }, { label: 'No duplicate found', color: MUTED });
-      for (let i = 0; i < n; i++) { const g = col.group[i]; hexRgb(g < 0 ? MUTED : PALETTE[(g * 7) % PALETTE.length], bg, c, i, dimOf(i)); }
-    } else if (colorBy === 'savings') {
-      const sav = data.groups.map((g) => g.savings ?? 0);
-      const max = Math.log10(Math.max(10, ...sav));
-      const lo = new THREE.Color(theme.savLo), hi = new THREE.Color(theme.savHi), tmp = new THREE.Color();
-      legend.push({ label: 'Low group savings', color: theme.savLo }, { label: 'High group savings', color: theme.savHi }, { label: 'No duplicate found', color: MUTED });
-      for (let i = 0; i < n; i++) {
-        const g = col.group[i];
-        const dim = dimOf(i);
-        if (g < 0) { hexRgb(MUTED, bg, c, i, dim); continue; }
-        const t = Math.max(0, Math.log10(Math.max(1, sav[g])) / max);
-        tmp.copy(lo).lerp(hi, t);
-        writeRgb(tmp, bg, c, i, dim);
-      }
-    } else {
-      Object.entries(GT_COLORS).forEach(([k, v]) => legend.push({ label: k.replace('_', ' '), color: v }));
-      legend.push({ label: 'unlabeled', color: MUTED });
-      for (let i = 0; i < n; i++) { const k = col.gt_label[i]; const nm = k < 0 ? '' : data.dicts.gt_label[k]; hexRgb(GT_COLORS[nm] ?? MUTED, bg, c, i, dimOf(i)); }
-    }
+    legend.push({ label: 'In a match group (one color per group)', color: PALETTE[0] }, { label: 'No duplicate found', color: MUTED });
+    for (let i = 0; i < n; i++) { const g = col.group[i]; hexRgb(g < 0 ? MUTED : PALETTE[(g * 7) % PALETTE.length], bg, c, i, dimOf(i)); }
     return { colors: c, legend };
-  }, [data, colorBy, selected, focusSet, theme]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [data, selected, focusSet, theme]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const rays: Ray[] = useMemo(() => {
     if (!nbrs) return [];
@@ -304,12 +271,11 @@ export default function EmbeddingView({ onOpenGroup, focus, onClearFocus, contro
     });
   }, [nbrs, idOf]);
 
-  const pick = useCallback((i: number | null, stopRotate = true) => {
+  const pick = useCallback((i: number | null, _stopRotate = true) => {
     if (i == null && selected != null && !closeup) goHome(true); // deselect: pivot back on the whole set
     setSelected(i);
     setNbrs(null); setNbrErr(null);
     if (i == null || !data) return;
-    if (stopRotate) setAutoRotate(false);
     pivotOn(i);
     getNeighbors(data.columns.part_id[i], 10).then(setNbrs).catch((e) => setNbrErr(String(e)));
   }, [data, pivotOn, goHome, closeup, selected]);
@@ -340,39 +306,16 @@ export default function EmbeddingView({ onOpenGroup, focus, onClearFocus, contro
   }, [data, highlighted]);
 
   const controls = (
-    <>
-      <span className="sortsel">
-        View
-        <select value={scope} onChange={(e) => { onClearFocus(); setScope(e.target.value); }}>
-          <option value="global">Whole catalog (sample)</option>
-          {blocks.map((b) => (
-            <option key={b.block_key} value={b.block_key}>
-              {b.part_category} · {b.material} ({b.parts.toLocaleString()} parts, {fmtMoney(b.savings)})
-            </option>
-          ))}
-        </select>
-      </span>
-      <span className="sortsel">
-        Color by
-        <select value={colorBy} onChange={(e) => setColorBy(e.target.value as ColorBy)}>
-          <option value="category">Part category</option>
-          <option value="plant">Plant</option>
-          <option value="group">Match group</option>
-          <option value="savings">Group savings</option>
-          <option value="gt_label">Ground truth label</option>
-        </select>
-      </span>
-      <span className="sortsel">
-        Projection
-        <select value={method} onChange={(e) => setMethod(e.target.value as 'umap' | 'pca')}>
-          <option value="umap">UMAP</option>
-          <option value="pca">PCA</option>
-        </select>
-      </span>
-      <label className="sortsel chk">
-        <input type="checkbox" checked={autoRotate} onChange={(e) => setAutoRotate(e.target.checked)} /> Rotate
-      </label>
-    </>
+    <span className="sortsel">
+      Part family
+      <select value={scope} onChange={(e) => { onClearFocus(); setScope(e.target.value); }}>
+        {blocks.map((b) => (
+          <option key={b.block_key} value={b.block_key}>
+            {b.part_category} · {b.material} ({b.parts.toLocaleString()} parts, {fmtMoney(b.savings)})
+          </option>
+        ))}
+      </select>
+    </span>
   );
 
   return (
@@ -388,13 +331,21 @@ export default function EmbeddingView({ onOpenGroup, focus, onClearFocus, contro
             highlighted={highlighted}
             selected={selected}
             rays={rays}
-            autoRotate={autoRotate && !hover} // hold still while pointing at a part so it can be clicked
+            autoRotate={false}
             flyTo={flyTo}
             closeup={closeup}
             theme={theme}
             onHover={onHover}
             onPick={pick}
           />
+        )}
+
+        {!closeup && (
+          <div className="viz-explain">
+            <strong>Behind the scenes.</strong> Each dot is a part, placed by its 21 physical attributes in the vector
+            index. Parts that land together are the same physical part under different part numbers. Reviewers work
+            from the Match Queue; this view shows how the AI finds the matches.
+          </div>
         )}
 
         <div className="viz-status">
@@ -476,8 +427,7 @@ export default function EmbeddingView({ onOpenGroup, focus, onClearFocus, contro
               </table>
               <div className="muted small">Distances are true L2 across 21 physical attributes. Green lines join parts within the match threshold (L2 ≤ {d.threshold}). Illustrative, synthetic data.</div>
               <div className="viz-actions">
-                <button className="btn ghost-dark" onClick={closeCloseup}>← Back to map</button>
-                <button className="btn ghost-dark" onClick={() => onOpenGroup(d.group_id)}>Open group</button>
+                <button className="btn ghost-dark" onClick={closeCloseup}>← Back to part family</button>
               </div>
             </div>
           );
@@ -489,7 +439,7 @@ export default function EmbeddingView({ onOpenGroup, focus, onClearFocus, contro
               <strong>{sel.part}</strong>
               <button className="x" onClick={() => pick(null)}>×</button>
             </div>
-            <div className="muted">{sel.category} · {sel.plant} · {sel.machine}{sel.gt ? ` · GT: ${sel.gt.replace('_', ' ')}` : ''}</div>
+            <div className="muted">{sel.category} · {sel.plant} · {sel.machine}</div>
             {sel.group ? (
               <div className="viz-group">
                 <div><strong>{sel.group.size}</strong> parts in this group across <strong>{plantsInGroup}</strong> plant{plantsInGroup === 1 ? '' : 's'}</div>
