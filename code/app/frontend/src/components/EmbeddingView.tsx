@@ -343,8 +343,8 @@ export default function EmbeddingView({ blocks, onOpenGroup, focus, onClearFocus
 
         {!closeup && (
           <div className="viz-explain">
-            <strong>Behind the scenes.</strong> Each dot is a part, placed by its 21 physical attributes in the vector
-            index. Parts that land together are the same physical part under different part numbers. Reviewers work
+            <strong>Behind the scenes.</strong> Each dot is a part, placed by its 21 physical
+            attributes. Parts that land together are the same physical part under different part numbers. Reviewers work
             from the Match Queue; this view shows how the AI finds the matches.
           </div>
         )}
@@ -414,7 +414,7 @@ export default function EmbeddingView({ blocks, onOpenGroup, focus, onClearFocus
               <button className={`btn primary cu-approve ${done ? 'done' : ''}`} disabled={done} onClick={() => approve(d.group_id)}>
                 {done ? '✓ Approved for consolidation' : 'Approve consolidation'}
               </button>
-              <div className="viz-nbrs-h">Closest look-alikes (live Vector Search)</div>
+              <div className="viz-nbrs-h">Closest look-alikes</div>
               <table className="viz-nbrs">
                 <tbody>
                   {d.neighbors.map((nb) => (
@@ -453,7 +453,7 @@ export default function EmbeddingView({ blocks, onOpenGroup, focus, onClearFocus
                 </div>
               </div>
             ) : <div className="viz-group muted">Not in a match group.</div>}
-            <div className="viz-nbrs-h">Nearest neighbors (live Vector Search)</div>
+            <div className="viz-nbrs-h">Nearest neighbors</div>
             {nbrErr && <div className="err">{nbrErr}</div>}
             {!nbrs && !nbrErr && <div className="muted">Querying…</div>}
             {nbrs && (

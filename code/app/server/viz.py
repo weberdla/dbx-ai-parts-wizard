@@ -155,7 +155,7 @@ async def neighbors(part_id: str, k: int = 10):
     try:
         ids = await asyncio.to_thread(_vs_query, vec, s["part_category"], s["material"], k)
     except Exception as exc:
-        raise HTTPException(502, f"Vector Search error: {exc}")
+        raise HTTPException(502, f"Similarity search error: {exc}")
     ids = [i for i in ids if i != part_id][:k]
     if not ids:
         return {"part_id": part_id, "threshold": L2_THRESHOLD, "neighbors": []}
@@ -280,7 +280,7 @@ async def closeup(group_id: str, k: int = 8):
         try:
             ids = await asyncio.to_thread(_vs_query, centroid.tolist(), cat, mat, k + len(members))
         except Exception as exc:
-            raise HTTPException(502, f"Vector Search error: {exc}")
+            raise HTTPException(502, f"Similarity search error: {exc}")
         ids = [i for i in ids if i not in member_ids][:k]
         if ids:
             rows = await db.fetch(
