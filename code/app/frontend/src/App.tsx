@@ -11,6 +11,7 @@ import type { BlockInfo, MapFocus } from './components/viz/types';
 import type { ThemeName } from './components/viz/theme';
 import EmbeddingView from './components/EmbeddingView';
 import DecisionStrip from './components/DecisionStrip';
+import Overview from './components/Overview';
 
 // Default view: status=new AND spans > 1 model, sorted by savings desc.
 const DEFAULT_FILTERS: Filters = {
@@ -68,6 +69,14 @@ export default function App() {
   const [chatKey, setChatKey] = useState(0); // bump to reset the chat
   const [mapKey, setMapKey] = useState(0); // bump to clear the map's local approval state
   const [menu, setMenu] = useState<'closed' | 'open' | 'confirm' | 'busy'>('closed');
+  // Intro overview: 'checking' covers the app until we know whether the server has one.
+  const [intro, setIntro] = useState<'checking' | 'open' | 'closed' | 'none'>('checking');
+  const [introNonce, setIntroNonce] = useState(0);
+  useEffect(() => {
+    fetch('/api/overview').then((r) => r.json()).then((d) => setIntro(d.available ? 'open' : 'none')).catch(() => setIntro('none'));
+  }, []);
+  const enterApp = useCallback(() => setIntro((v) => (v === 'open' ? 'closed' : v)), []);
+  const showOverview = () => { setMenu('closed'); setIntroNonce((n) => n + 1); setIntro('open'); };
 
   // App-wide light/dark theme (the map follows it). Applied to <html> so the page background matches.
   const [theme, setTheme] = useState<ThemeName>(
@@ -301,6 +310,12 @@ export default function App() {
               <div className="settings-scrim" onClick={() => menu !== 'busy' && setMenu('closed')} />
               <div className="settings-menu" role="menu">
                 <div className="settings-h">Settings</div>
+                {menu === 'open' && intro !== 'none' && (
+                  <button className="settings-item" role="menuitem" onClick={showOverview}>
+                    <strong>Back to overview</strong>
+                    <span>Show the intro page again. It slides away when you click See it in action.</span>
+                  </button>
+                )}
                 {menu === 'open' ? (
                   <button className="settings-item" role="menuitem" onClick={() => setMenu('confirm')}>
                     <strong>Reset demo data</strong>
@@ -404,6 +419,11 @@ export default function App() {
       </div>
 
       {toastMsg && <div className="toast">{toastMsg}</div>}
+
+      {intro === 'checking' && <div className="overview-cover" />}
+      {(intro === 'open' || intro === 'closed') && (
+        <Overview open={intro === 'open'} nonce={introNonce} theme={theme} onEnter={enterApp} />
+      )}
     </div>
   );
 }

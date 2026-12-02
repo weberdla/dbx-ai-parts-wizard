@@ -41,6 +41,24 @@ async def healthz():
     return {"status": "ok"}
 
 
+# Optional intro/overview page shown before the app. Deploy-only (gitignored), so the
+# app works without it: the UI asks /api/overview first and skips the intro if absent.
+# Stored as .page because Workspace import treats .html files as notebooks.
+OVERVIEW = Path(__file__).parent / "overview" / "overview.page"
+
+
+@app.get("/api/overview")
+async def overview_available():
+    return {"available": OVERVIEW.exists()}
+
+
+@app.get("/overview.html")
+async def overview_page():
+    if not OVERVIEW.exists():
+        return JSONResponse({"error": "not found"}, status_code=404)
+    return FileResponse(OVERVIEW, media_type="text/html", headers={"Cache-Control": "no-cache"})
+
+
 if FRONTEND_DIST.exists():
     app.mount(
         "/assets",

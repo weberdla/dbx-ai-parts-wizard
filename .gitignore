@@ -14,3 +14,6 @@ venv/
 # Deploy config + generated ids (workspace-specific)
 deploy/config.env
 deploy/.state.env
+
+# Customer-specific overview page: deploy-only, never committed
+code/app/overview/
