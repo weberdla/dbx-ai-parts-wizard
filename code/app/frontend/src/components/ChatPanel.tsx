@@ -266,10 +266,27 @@ interface Props {
   onOpenGroup: (groupId: string, label: string) => void;
   onShowFamily?: (req: MapRequest) => void;
   onNewChat?: () => void;
+  onExpand?: () => void; // rail → full-width chat
   heroFooter?: ReactNode;
 }
 
-export default function ChatPanel({ layout, parts, onAsk, onOpenGroup, onShowFamily, onNewChat, heroFooter }: Props) {
+export default function ChatPanel({ layout, parts, onAsk, onOpenGroup, onShowFamily, onNewChat, onExpand, heroFooter }: Props) {
+  // Rail width is draggable (its right edge) and remembered.
+  const [railW, setRailW] = useState(() => Number(localStorage.getItem('apw.railW')) || 400);
+  const startDrag = (e: React.PointerEvent) => {
+    e.preventDefault();
+    const x0 = e.clientX, w0 = railW;
+    const move = (ev: PointerEvent) => setRailW(Math.max(320, Math.min(window.innerWidth * 0.6, w0 + ev.clientX - x0)));
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      document.body.classList.remove('dragging');
+      setRailW((w) => { localStorage.setItem('apw.railW', String(Math.round(w))); return w; });
+    };
+    document.body.classList.add('dragging');
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
   const inputRef = useRef<HTMLInputElement>(null);
   const [turns, setTurns] = useState<Turn[]>([]);
   const [input, setInput] = useState('');
@@ -383,13 +400,17 @@ export default function ChatPanel({ layout, parts, onAsk, onOpenGroup, onShowFam
   };
 
   return (
-    <section className={rail ? 'rail' : 'chat-main'}>
+    <section className={rail ? 'rail' : 'chat-main'} style={rail ? { width: railW, flexBasis: railW } : undefined}>
       <div className="genie-bar">
         <span className="genie-title"><span className="genie-spark">✦</span> Genie</span>
         <span className="genie-sub">Answers from governed data in Unity Catalog</span>
         <span className="spacer" style={{ flex: 1 }} />
+        {rail && onExpand && (
+          <button className="genie-newchat" onClick={onExpand} title="Expand the chat to full width">⤢ Expand</button>
+        )}
         <button className="genie-newchat" onClick={newChat}>New chat</button>
       </div>
+      {rail && <div className="rail-grip" onPointerDown={startDrag} title="Drag to resize" role="separator" aria-orientation="vertical" />}
       <div className="genie-body">
         <div className="genie-messages" ref={scrollRef}>
           <div className="chat-col">

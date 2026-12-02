@@ -359,6 +359,7 @@ export default function App() {
           onOpenGroup={(id, label) => openGroup(id, label)}
           onShowFamily={showFamily}
           onNewChat={newChat}
+          onExpand={closeSplit}
           heroFooter={heroFooter}
         />
 
@@ -400,7 +401,8 @@ export default function App() {
               </div>
             )}
             {mapMounted && (
-              <div className="map-wrap" style={mapVisible ? undefined : { display: 'none' }}>
+              // Hidden, not display:none: the 3D canvas keeps its size, so the close-up survives tab switches.
+              <div className={`map-wrap ${mapVisible ? '' : 'map-parked'}`} aria-hidden={!mapVisible}>
                 <EmbeddingView
                   key={mapKey}
                   blocks={blocks}

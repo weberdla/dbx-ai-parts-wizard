@@ -23,6 +23,7 @@ export default function GroupDetail({ groupId, onClose, onChanged, toast, onShow
   const [epn, setEpn] = useState('');
   const [normNotes, setNormNotes] = useState('');
   const [saving, setSaving] = useState(false);
+  const [pick, setPick] = useState(''); // chosen disposition; nothing is saved until Save decision
 
   const load = () => {
     setErr(null);
@@ -32,6 +33,7 @@ export default function GroupDetail({ groupId, onClose, onChanged, toast, onShow
         setEpn(d.group.enterprise_part_number || '');
         setNormNotes(d.group.normalize_notes || '');
         setDispNotes(d.group.notes || '');
+        setPick('');
       })
       .catch((e) => setErr(String(e)));
   };
@@ -213,13 +215,23 @@ export default function GroupDetail({ groupId, onClose, onChanged, toast, onShow
                       {DISPOSITIONS.map((d) => (
                         <button
                           key={d}
-                          className={`btn ${g.status === d ? 'active' : ''}`}
+                          className={`btn ${(pick || g.status) === d ? 'active' : ''}`}
                           disabled={saving}
-                          onClick={() => doDisposition(d)}
+                          onClick={() => setPick(d)}
+                          aria-pressed={(pick || g.status) === d}
                         >
                           {d}
                         </button>
                       ))}
+                    </div>
+                    <div className="row">
+                      <button
+                        className="btn primary"
+                        disabled={saving || !pick || pick === g.status}
+                        onClick={() => doDisposition(pick)}
+                      >
+                        {pick && pick !== g.status ? `Save decision: ${pick}` : 'Save decision'}
+                      </button>
                     </div>
                   </div>
 
