@@ -26,7 +26,7 @@ export default function DecisionStrip({ summary, lastQuestion, reached }: Props)
     {
       title: 'AI identifies',
       value: s ? `${s.identified_groups.toLocaleString()} opportunities · ${fmt(s.identified_savings)}/yr` : '…',
-      by: s ? `AI matching · ${Math.round(s.parts / 1000)}K parts compared` : 'AI matching',
+      by: s ? `AI Search · ${Math.round(s.parts / 1000)}K parts compared` : 'AI Search',
     },
     {
       title: 'People validate',
