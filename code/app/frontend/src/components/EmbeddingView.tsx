@@ -31,9 +31,10 @@ interface Props {
   controlsEl: HTMLElement | null; // map controls render into the shared main toolbar
   onValidated: () => void; // a person approved a consolidation (refresh queue + decision strip)
   themeName: ThemeName; // app-wide light/dark theme
+  known?: { id: string; status: string } | null; // server status of the open group
 }
 
-export default function EmbeddingView({ blocks, onOpenGroup, focus, onClearFocus, controlsEl, onValidated, themeName }: Props) {
+export default function EmbeddingView({ blocks, onOpenGroup, focus, onClearFocus, controlsEl, onValidated, themeName, known }: Props) {
   // One part family (block_key) at a time; the whole-catalog view is intentionally not offered.
   const [scope, setScope] = useState<string>('');
   const [data, setData] = useState<ProjectionPayload | null>(null);
@@ -382,7 +383,7 @@ export default function EmbeddingView({ blocks, onOpenGroup, focus, onClearFocus
           const prices = d.members.map((m) => m.best_price ?? 0);
           const lo = Math.min(...prices), hi = Math.max(...prices);
           const plants = [...new Set(d.members.map((m) => m.plant_id))];
-          const done = approved[d.group_id];
+          const done = approved[d.group_id] || (known?.id === d.group_id && known.status === 'consolidated');
           return (
             <div className="viz-panel cu-panel">
               <div className="viz-panel-h">

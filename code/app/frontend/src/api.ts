@@ -77,6 +77,41 @@ export interface ChatResponse {
   columns: string[];
   rows: (string | number | null)[][];
   error: string | null;
+  plan?: string | null; // Genie's plain-English description of the query it wrote
+}
+
+export interface GenieProgress {
+  status: string; // SUBMITTED, FETCHING_METADATA, FILTERING_CONTEXT, ASKING_AI, PENDING_WAREHOUSE, EXECUTING_QUERY, ...
+  plan?: string | null;
+}
+
+/** Ask Genie and report its stage as it works (polls /api/chat/status). */
+export async function askGenieLive(
+  question: string,
+  conversationId: string | null,
+  onProgress: (p: GenieProgress) => void
+): Promise<ChatResponse> {
+  const r = await fetch('/api/chat/start', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ question, conversation_id: conversationId }),
+  });
+  if (r.status === 404) return askGenie(question, conversationId); // older backend
+  const ids = await json<{ conversation_id: string; message_id: string }>(r);
+  onProgress({ status: 'SUBMITTED' });
+  const deadline = Date.now() + 120_000;
+  for (;;) {
+    await new Promise((res) => setTimeout(res, 1200));
+    const st = await json<ChatResponse & { done?: boolean; status: string; plan?: string | null }>(
+      await fetch(`/api/chat/status?conversation_id=${encodeURIComponent(ids.conversation_id)}&message_id=${encodeURIComponent(ids.message_id)}`)
+    );
+    if (st.done) return st as ChatResponse;
+    onProgress({ status: st.status ?? 'SUBMITTED', plan: st.plan });
+    if (Date.now() > deadline) {
+      return { ...ids, status: 'TIMEOUT', answer: null, sql: null, columns: [], rows: [],
+        error: 'Genie is still working on this question. Try again in a moment.' };
+    }
+  }
 }
 
 export async function askGenie(
@@ -159,4 +194,8 @@ export interface Summary {
 
 export async function getSummary(): Promise<Summary> {
   return json(await fetch('/api/summary'));
+}
+
+export async function resetDemo(): Promise<void> {
+  await json(await fetch('/api/admin/reset-demo', { method: 'POST' }));
 }

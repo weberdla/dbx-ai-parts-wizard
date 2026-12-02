@@ -8,6 +8,7 @@ interface Props {
   onChanged: () => void;
   toast: (msg: string) => void;
   onShowOnMap?: (groupId: string) => void;
+  inline?: boolean; // render as a workspace tab instead of a modal drawer
 }
 
 const money = (n: number | null | undefined, cur = 'USD') =>
@@ -15,7 +16,7 @@ const money = (n: number | null | undefined, cur = 'USD') =>
 
 const DISPOSITIONS = ['reviewed', 'consolidated', 'dismissed'];
 
-export default function GroupDetail({ groupId, onClose, onChanged, toast, onShowOnMap }: Props) {
+export default function GroupDetail({ groupId, onClose, onChanged, toast, onShowOnMap, inline }: Props) {
   const [data, setData] = useState<GroupDetailResponse | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [dispNotes, setDispNotes] = useState('');
@@ -70,26 +71,7 @@ export default function GroupDetail({ groupId, onClose, onChanged, toast, onShow
   // Net (after-discount) price is what savings are computed on; offers arrive sorted by it.
   const bestOffer = data?.offers?.length ? data.offers[0].net_price : null;
 
-  return (
-    <div className="overlay" onClick={onClose}>
-      <div className="drawer" onClick={(e) => e.stopPropagation()}>
-        <div className="drawer-header">
-          <div>
-            <h2>
-              {g ? `${g.part_category} · ${g.material}` : 'Group'}
-            </h2>
-            <div className="gid">{groupId}</div>
-          </div>
-          {onShowOnMap && (
-            <button className="drawer-map" onClick={() => onShowOnMap(groupId)} title="Show this group on the Similarity Map">
-              ◎ Show on map
-            </button>
-          )}
-          <button className="close" onClick={onClose}>
-            ×
-          </button>
-        </div>
-
+  const body = (
         <div className="drawer-body">
           {err && <div className="err">{err}</div>}
           {!data && !err && <div className="loading">Loading…</div>}
@@ -271,6 +253,31 @@ export default function GroupDetail({ groupId, onClose, onChanged, toast, onShow
             </>
           )}
         </div>
+  );
+
+  if (inline) return <div className="ws-parts">{body}</div>;
+
+  return (
+    <div className="overlay" onClick={onClose}>
+      <div className="drawer" onClick={(e) => e.stopPropagation()}>
+        <div className="drawer-header">
+          <div>
+            <h2>
+              {g ? `${g.part_category} · ${g.material}` : 'Group'}
+            </h2>
+            <div className="gid">{groupId}</div>
+          </div>
+          {onShowOnMap && (
+            <button className="drawer-map" onClick={() => onShowOnMap(groupId)} title="Show this group on the Similarity Map">
+              ◎ Show on map
+            </button>
+          )}
+          <button className="close" onClick={onClose}>
+            ×
+          </button>
+        </div>
+
+        {body}
       </div>
     </div>
   );

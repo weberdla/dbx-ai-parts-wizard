@@ -51,28 +51,58 @@ def _fetch_rows(conversation_id: str, message_id: str, attachment_id: str) -> di
         return {"columns": [], "rows": []}
 
 
-def ask(question: str, conversation_id: str | None = None) -> dict:
-    """Ask Genie a question. Blocking; call via asyncio.to_thread."""
-    api = _api()
+TERMINAL = ("COMPLETED", "FAILED", "CANCELLED", "QUERY_RESULT_EXPIRED")
 
+
+def start(question: str, conversation_id: str | None = None) -> dict:
+    """Send a question to Genie and return its ids right away (no waiting)."""
+    api = _api()
     if conversation_id:
-        start = api.do(
+        res = api.do(
             "POST",
             f"/api/2.0/genie/spaces/{GENIE_SPACE_ID}/conversations/{conversation_id}/messages",
             body={"content": question},
         )
-        message_id = start.get("message_id") or start.get("id")
     else:
-        start = api.do(
+        res = api.do(
             "POST",
             f"/api/2.0/genie/spaces/{GENIE_SPACE_ID}/start-conversation",
             body={"content": question},
         )
-        conversation_id = start.get("conversation_id")
-        message_id = start.get("message_id") or start.get("id")
+        conversation_id = res.get("conversation_id")
+    return {"conversation_id": conversation_id, "message_id": res.get("message_id") or res.get("id")}
 
-    msg = _poll_message(conversation_id, message_id)
 
+def _query_attachment(msg: dict) -> dict | None:
+    for att in msg.get("attachments", []) or []:
+        if "query" in att:
+            return att
+    return None
+
+
+def check(conversation_id: str, message_id: str) -> dict:
+    """One status check. While Genie works, returns its stage (and its plan, once written);
+    when it's done, returns the full answer like ask()."""
+    msg = _api().do(
+        "GET",
+        f"/api/2.0/genie/spaces/{GENIE_SPACE_ID}/conversations/{conversation_id}/messages/{message_id}",
+    )
+    status = msg.get("status")
+    if status not in TERMINAL:
+        q = _query_attachment(msg)
+        return {
+            "conversation_id": conversation_id,
+            "message_id": message_id,
+            "status": status,
+            "done": False,
+            "plan": (q or {}).get("query", {}).get("description"),
+        }
+    out = _finish(conversation_id, message_id, msg)
+    out["done"] = True
+    return out
+
+
+def _finish(conversation_id: str, message_id: str, msg: dict) -> dict:
     answer, sql, sql_description, attachment_id = None, None, None, None
     for att in msg.get("attachments", []) or []:
         if "text" in att and att["text"].get("content"):
@@ -103,8 +133,16 @@ def ask(question: str, conversation_id: str | None = None) -> dict:
         "message_id": message_id,
         "status": status,
         "answer": answer,
+        "plan": sql_description,
         "sql": sql,
         "columns": result["columns"],
         "rows": result["rows"],
         "error": error,
     }
+
+
+def ask(question: str, conversation_id: str | None = None) -> dict:
+    """Ask Genie a question and wait for the answer. Blocking; call via asyncio.to_thread."""
+    ids = start(question, conversation_id)
+    msg = _poll_message(ids["conversation_id"], ids["message_id"])
+    return _finish(ids["conversation_id"], ids["message_id"], msg)

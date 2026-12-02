@@ -275,6 +275,35 @@ async def chat(body: ChatBody):
         raise HTTPException(status_code=502, detail=f"Genie error: {exc}")
 
 
+@router.post("/chat/start")
+async def chat_start(body: ChatBody):
+    """Start a Genie question; the UI then polls /chat/status to show live progress."""
+    q = body.question.strip()
+    if not q:
+        raise HTTPException(status_code=400, detail="question required")
+    try:
+        return await asyncio.to_thread(genie.start, q, body.conversation_id)
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Genie error: {exc}")
+
+
+@router.get("/chat/status")
+async def chat_status(conversation_id: str, message_id: str):
+    try:
+        return await asyncio.to_thread(genie.check, conversation_id, message_id)
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Genie error: {exc}")
+
+
+@router.post("/admin/reset-demo")
+async def reset_demo():
+    """Clear every approval and enterprise part number so a demo starts from $0 validated.
+    Same tables as `deploy.sh demo-reset`; the Delta copy catches up on the next sync."""
+    await db.execute("DELETE FROM review_dispositions")
+    await db.execute("DELETE FROM normalized_assignments")
+    return {"ok": True}
+
+
 class NormalizeBody(BaseModel):
     enterprise_part_number: str
     notes: Optional[str] = None
