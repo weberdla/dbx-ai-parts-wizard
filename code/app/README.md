@@ -6,22 +6,22 @@ Deployed by `deploy/deploy.sh` (steps `app-setup` and `app`) — see [`DEPLOY.md
 
 ## What it does
 
-- **Match Queue** — ranked match groups with the full filter set + duplication-span toggles
-  (spans > 1 model / type / plant); default view = review status `new` AND spans > 1 model,
-  sorted by savings. Status chip from `review_dispositions` (missing = `new`).
-- **Group Detail** — member parts, supplier pricing with the price-gap ("vs best") column,
-  and actions: set disposition (reviewed / consolidated / dismissed) and assign a normalized
-  enterprise part number. Writes upsert to `review_dispositions` / `normalized_assignments`.
-- **Ask Genie** — right-side drawer (header button) proxying the Genie Conversation API (`/api/chat`), run as the app
-  service principal. Answers with `group_id` / `part_id` / `part_number` / category columns get **Show on map**.
-- **Similarity Map** — toggles with the Match Queue in the same area. 3D point cloud (react-three-fiber) of the
-  precomputed projection; whole catalog or one `(category, material)` block; color by category / plant / group /
-  savings / ground truth; dark or light theme. The queue (◎ per row, *Queue on map*), filters, group drawer and Genie
-  all drive it through one focus request.
-- **Group close-up** — a single group laid out by **true** L2 distance (classical MDS over the 21-dim vectors), with
-  the nearest look-alikes from Vector Search labeled by the attribute that differs, the price table, and
-  **Approve consolidation** (writes `review_dispositions`).
+- **Ask Genie home** — the app opens on a centered Genie chat proxying the Genie Conversation API
+  (`/api/chat/start` + `/api/chat/status`, run as the app service principal), with live plain-language
+  progress steps. Group answers show a top-opportunity card and clickable rows; clicking one docks the chat
+  left and opens the group workspace.
+- **Group workspace** — *Match view*: the group close-up, laid out by **true** L2 distance (classical MDS over
+  the 21-dim vectors), with the nearest look-alikes from Vector Search labeled by the attribute that differs, the
+  price table, and **Approve consolidation** (writes `review_dispositions`). *Parts table*: member parts, supplier
+  pricing with the price-gap ("vs best") column, disposition (reviewed / consolidated / dismissed) and a
+  normalized enterprise part number (upserts to `review_dispositions` / `normalized_assignments`).
+- **Match Queue** — ranked match groups with the full filter set + duplication-span toggles (spans > 1 model /
+  type / plant); default view = review status `new` AND spans > 1 model, sorted by savings.
+- **How matching works** — one `(category, material)` part family's vectors as a 3D point cloud
+  (react-three-fiber) of the precomputed projection, with live Vector Search neighbors for a clicked part.
 - **Decision strip** — ask → AI identifies → people validate → value quantified, from `/api/summary`.
+- **Theme + Settings** — light (default) / dark toggle; *Settings → Reset demo data* (`/api/admin/reset-demo`)
+  clears approvals and enterprise part numbers so a demo starts at $0 validated.
 
 ## Layout
 
@@ -30,7 +30,7 @@ Deployed by `deploy/deploy.sh` (steps `app-setup` and `app`) — see [`DEPLOY.md
   plus `VS_INDEX_NAME`, `DASHBOARD_ID`, `UC_SCHEMA` for the map and the decision strip's links).
   It is a **template**: `deploy.sh app` fills the `__PLACEHOLDERS__` in a staged copy at deploy time.
 - `server/` — `config.py` (dual-mode auth), `db.py` (asyncpg pool, 45-min token refresh),
-  `routes.py` (`/api/me`, `/api/filters`, `/api/queue`, `/api/groups/{id}`, disposition + normalize upserts, `/api/chat`, `/api/summary`),
+  `routes.py` (`/api/me`, `/api/filters`, `/api/queue`, `/api/groups/{id}`, disposition + normalize upserts, `/api/chat` + `/chat/start` + `/chat/status`, `/api/admin/reset-demo`, `/api/summary`),
   `viz.py` (`/api/viz/blocks`, `/projection`, `/parts/{id}/neighbors`, `/locate`, `/groups/{id}/closeup`),
   `genie.py` (Genie Conversation API proxy).
 - `frontend/` — Vite + React 18 + TS (`components/`: Filters, MatchQueue, GroupDetail, ChatPanel, DecisionStrip,
@@ -43,7 +43,7 @@ Deployed by `deploy/deploy.sh` (steps `app-setup` and `app`) — see [`DEPLOY.md
 - The app connects to Lakebase as its **service principal**. Two layers were required:
   1. Lakebase attached as an **App resource** (`postgres` type, `CAN_CONNECT_AND_CREATE`).
   2. A Postgres role mapping the SP (`databricks postgres create-role ... identity_type=SERVICE_PRINCIPAL`)
-     + `GRANT SELECT` on the serving tables and `SELECT, INSERT, UPDATE` on the two write tables
+     + `GRANT SELECT` on the serving tables and `SELECT, INSERT, UPDATE, DELETE` on the two write tables
      to that role (`code/serving/lakebase_setup.sql`). `PGUSER` = the SP's client id.
 - In-process token: `WorkspaceClient().api_client.do("POST","/api/2.0/postgres/credentials", body={"endpoint": ENDPOINT_NAME})`
   (autoscaling-tier credential; the typed `w.database.generate_database_credential` is provisioned-tier).
