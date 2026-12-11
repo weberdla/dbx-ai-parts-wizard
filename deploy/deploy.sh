@@ -4,7 +4,7 @@
 # Usage:  deploy/deploy.sh all              # full deploy, in order
 #         deploy/deploy.sh <step> [step...]  # run individual steps
 #
-# Steps (in order): notebooks data lakebase app-setup vector-search projection sync genie app dashboard
+# Steps (in order): notebooks data lakebase app-setup vector-search projection sync genie dashboard app
 # Extras:           demo-reset     (clear review state before a demo run; re-syncs)
 #
 # Every step is safe to re-run. IDs created along the way (app service principal,
@@ -205,9 +205,26 @@ step_genie() {
     warn "Could not grant the app CAN_RUN on the Genie space - share it with service principal $APP_SP_CLIENT_ID in the Genie UI."
 }
 
+# A new Vector Search endpoint can take up to ~30 min before its first index is queryable.
+# The group close-up needs it, so wait here rather than hand over an app that errors.
+wait_for_vs_index() {
+  [[ -n "${VS_ENDPOINT:-}" ]] || return 0
+  local index="$CATALOG.$SCHEMA.part_features_vs_index" ready waited=0
+  dbx vector-search-indexes get-index "$index" >/dev/null 2>&1 ||
+    { warn "Vector Search index $index not found - run the 'vector-search' step (the map close-up needs it)."; return 0; }
+  while :; do
+    ready=$(dbx vector-search-indexes get-index "$index" -o json 2>/dev/null | jq -r '.status.ready // false') || ready=false
+    [[ "$ready" == "true" ]] && return 0
+    (( waited >= 2700 )) && { warn "Index $index still not ready after 45 min; the app will deploy, but the close-up fails until it is."; return 0; }
+    (( waited == 0 )) && log "Waiting for Vector Search index $index to be ready (a new endpoint can take ~30 min)"
+    sleep 60; waited=$((waited + 60))
+  done
+}
+
 step_app() {
   require_state APP_SP_CLIENT_ID app-setup
   require_state GENIE_SPACE_ID genie
+  wait_for_vs_index
   lakebase_conn
   local stage; stage=$(mktemp -d)
   rsync -a --exclude node_modules --exclude .venv --exclude __pycache__ "$ROOT/code/app/" "$stage/"
@@ -276,7 +293,7 @@ step_vector_search() {
   fi
 }
 
-ALL_STEPS=(notebooks data lakebase app-setup vector-search projection sync genie app dashboard)
+ALL_STEPS=(notebooks data lakebase app-setup vector-search projection sync genie dashboard app)
 
 [[ $# -gt 0 ]] || { sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
 [[ "$1" == "all" ]] && set -- "${ALL_STEPS[@]}"

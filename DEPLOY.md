@@ -22,7 +22,8 @@ Databricks CLI. Every step is re-runnable; IDs it creates are remembered in
   `postgres` command group — developed with v0.297), authenticated:
   `databricks auth login --host https://<workspace-url> --profile <profile>`
 - `jq`, `rsync`, and `psql` (PostgreSQL client — e.g. `brew install libpq`, or
-  `apt-get install postgresql-client`).
+  `apt-get install postgresql-client`). Homebrew's `libpq` isn't linked onto your PATH, so add
+  it: `export PATH="$(brew --prefix libpq)/bin:$PATH"`.
 - Only to change the UI: Node 20+ (the built bundle in `code/app/frontend/dist/` is committed,
   so deploying does not require Node).
 
@@ -58,12 +59,12 @@ steps in order (you can also run any of them on their own, e.g.
 | `data` | Runs, as serverless jobs: schema + tables → synthetic data (~200K parts) → batch matcher → evaluation. | ~20–45 min (the matcher alone is ~15–30 min) |
 | `lakebase` | Creates the Lakebase project (if missing) and the serving database. | a few min |
 | `app-setup` | Creates the app (and its service principal), attaches the database as an app resource, creates the SP's Postgres role, creates the review tables + grants ([`code/serving/lakebase_setup.sql`](code/serving/lakebase_setup.sql)), and grants the SP `USE CATALOG` / `USE SCHEMA` / `SELECT` and warehouse `CAN_USE`. | a few min |
-| `vector-search` | Creates the Vector Search endpoint (if missing) and a Delta Sync index over `gold_part_features`. | ~10 min (endpoint + first sync) |
+| `vector-search` | Creates the Vector Search endpoint (if missing) and a Delta Sync index over `gold_part_features`. | seconds to start; a new endpoint takes ~10–30 min to come online (`app` waits for it) |
 | `projection` | Runs `build_projection` as a serverless job: 3D UMAP + PCA of the part vectors, for a capped whole-catalog sample and per `(category, material)` block → `gold_part_projection`, `gold_part_viz_attrs`. | ~8–10 min |
 | `sync` | Copies review state Lakebase → Delta (creates `gold_review_dispositions` on first run), then match facts (and the projection tables) Delta → Lakebase for the app. | ~5 min |
 | `genie` | Creates (or updates) the Genie space and grants the app `CAN_RUN`. | seconds |
-| `app` | Renders `code/app/app.yaml` with your Lakebase host / SP / Genie space, uploads the app and deploys it. Prints the **app URL**. | a few min |
 | `dashboard` | Creates (or updates) and publishes the dashboard. Prints the **dashboard URL**. | seconds |
+| `app` | Renders `code/app/app.yaml` with your Lakebase host / SP / Genie space / dashboard, waits for the Vector Search index to be ready (first deploy only), uploads the app and deploys it. Prints the **app URL**. | a few min |
 
 Before a demo run:
 
