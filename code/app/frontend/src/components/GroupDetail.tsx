@@ -7,6 +7,8 @@ interface Props {
   onClose: () => void;
   onChanged: () => void;
   toast: (msg: string) => void;
+  onShowOnMap?: (groupId: string) => void;
+  inline?: boolean; // render as a workspace tab instead of a modal drawer
 }
 
 const money = (n: number | null | undefined, cur = 'USD') =>
@@ -14,13 +16,14 @@ const money = (n: number | null | undefined, cur = 'USD') =>
 
 const DISPOSITIONS = ['reviewed', 'consolidated', 'dismissed'];
 
-export default function GroupDetail({ groupId, onClose, onChanged, toast }: Props) {
+export default function GroupDetail({ groupId, onClose, onChanged, toast, onShowOnMap, inline }: Props) {
   const [data, setData] = useState<GroupDetailResponse | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [dispNotes, setDispNotes] = useState('');
   const [epn, setEpn] = useState('');
   const [normNotes, setNormNotes] = useState('');
   const [saving, setSaving] = useState(false);
+  const [pick, setPick] = useState(''); // chosen disposition; nothing is saved until Save decision
 
   const load = () => {
     setErr(null);
@@ -30,6 +33,7 @@ export default function GroupDetail({ groupId, onClose, onChanged, toast }: Prop
         setEpn(d.group.enterprise_part_number || '');
         setNormNotes(d.group.normalize_notes || '');
         setDispNotes(d.group.notes || '');
+        setPick('');
       })
       .catch((e) => setErr(String(e)));
   };
@@ -69,21 +73,7 @@ export default function GroupDetail({ groupId, onClose, onChanged, toast }: Prop
   // Net (after-discount) price is what savings are computed on; offers arrive sorted by it.
   const bestOffer = data?.offers?.length ? data.offers[0].net_price : null;
 
-  return (
-    <div className="overlay" onClick={onClose}>
-      <div className="drawer" onClick={(e) => e.stopPropagation()}>
-        <div className="drawer-header">
-          <div>
-            <h2>
-              {g ? `${g.part_category} · ${g.material}` : 'Group'}
-            </h2>
-            <div className="gid">{groupId}</div>
-          </div>
-          <button className="close" onClick={onClose}>
-            ×
-          </button>
-        </div>
-
+  const body = (
         <div className="drawer-body">
           {err && <div className="err">{err}</div>}
           {!data && !err && <div className="loading">Loading…</div>}
@@ -225,13 +215,23 @@ export default function GroupDetail({ groupId, onClose, onChanged, toast }: Prop
                       {DISPOSITIONS.map((d) => (
                         <button
                           key={d}
-                          className={`btn ${g.status === d ? 'active' : ''}`}
+                          className={`btn ${(pick || g.status) === d ? 'active' : ''}`}
                           disabled={saving}
-                          onClick={() => doDisposition(d)}
+                          onClick={() => setPick(d)}
+                          aria-pressed={(pick || g.status) === d}
                         >
                           {d}
                         </button>
                       ))}
+                    </div>
+                    <div className="row">
+                      <button
+                        className="btn primary"
+                        disabled={saving || !pick || pick === g.status}
+                        onClick={() => doDisposition(pick)}
+                      >
+                        {pick && pick !== g.status ? `Save decision: ${pick}` : 'Save decision'}
+                      </button>
                     </div>
                   </div>
 
@@ -265,6 +265,31 @@ export default function GroupDetail({ groupId, onClose, onChanged, toast }: Prop
             </>
           )}
         </div>
+  );
+
+  if (inline) return <div className="ws-parts">{body}</div>;
+
+  return (
+    <div className="overlay" onClick={onClose}>
+      <div className="drawer" onClick={(e) => e.stopPropagation()}>
+        <div className="drawer-header">
+          <div>
+            <h2>
+              {g ? `${g.part_category} · ${g.material}` : 'Group'}
+            </h2>
+            <div className="gid">{groupId}</div>
+          </div>
+          {onShowOnMap && (
+            <button className="drawer-map" onClick={() => onShowOnMap(groupId)} title="Show this group on the Similarity Map">
+              ◎ Show on map
+            </button>
+          )}
+          <button className="close" onClick={onClose}>
+            ×
+          </button>
+        </div>
+
+        {body}
       </div>
     </div>
   );

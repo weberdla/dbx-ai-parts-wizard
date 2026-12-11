@@ -7,11 +7,13 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from server.db import db
 from server.routes import router
+from server.viz import router as viz_router
 
 FRONTEND_DIST = Path(__file__).parent / "frontend" / "dist"
 
@@ -28,12 +30,33 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="AI Parts Wizard", lifespan=lifespan)
+# Projection payloads are large columnar JSON; gzip cuts them ~3-4x.
+app.add_middleware(GZipMiddleware, minimum_size=2048)
 app.include_router(router)
+app.include_router(viz_router)
 
 
 @app.get("/healthz")
 async def healthz():
     return {"status": "ok"}
+
+
+# Optional intro/overview page shown before the app. Deploy-only (gitignored), so the
+# app works without it: the UI asks /api/overview first and skips the intro if absent.
+# Stored as .page because Workspace import treats .html files as notebooks.
+OVERVIEW = Path(__file__).parent / "overview" / "overview.page"
+
+
+@app.get("/api/overview")
+async def overview_available():
+    return {"available": OVERVIEW.exists()}
+
+
+@app.get("/overview.html")
+async def overview_page():
+    if not OVERVIEW.exists():
+        return JSONResponse({"error": "not found"}, status_code=404)
+    return FileResponse(OVERVIEW, media_type="text/html", headers={"Cache-Control": "no-cache"})
 
 
 if FRONTEND_DIST.exists():

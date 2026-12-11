@@ -26,4 +26,4 @@ CREATE TABLE IF NOT EXISTS normalized_assignments (
 GRANT USAGE ON SCHEMA public TO :"app_role";
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO :"app_role";
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO :"app_role";
-GRANT SELECT, INSERT, UPDATE ON review_dispositions, normalized_assignments TO :"app_role";
+GRANT SELECT, INSERT, UPDATE, DELETE ON review_dispositions, normalized_assignments TO :"app_role";  -- DELETE: in-app "Reset demo data"

@@ -4,8 +4,8 @@
 # Usage:  deploy/deploy.sh all              # full deploy, in order
 #         deploy/deploy.sh <step> [step...]  # run individual steps
 #
-# Steps (in order): notebooks data lakebase app-setup sync genie app dashboard
-# Extras:           vector-search  (optional online "find similar" index)
+# Steps (in order): notebooks data lakebase app-setup vector-search projection sync genie dashboard app
+# Extras:           demo-reset     (clear review state before a demo run; re-syncs)
 #
 # Every step is safe to re-run. IDs created along the way (app service principal,
 # Genie space, dashboard) are kept in deploy/.state.env (gitignored).
@@ -57,6 +57,7 @@ render() {
       -e "s|__APP_SP_CLIENT_ID__|${APP_SP_CLIENT_ID:-}|g" \
       -e "s|__ENDPOINT_NAME__|${ENDPOINT_NAME:-}|g" \
       -e "s|__GENIE_SPACE_ID__|${GENIE_SPACE_ID:-}|g" \
+      -e "s|__DASHBOARD_ID__|${DASHBOARD_ID:-}|g" \
       "$1"
 }
 
@@ -106,6 +107,7 @@ step_notebooks() {
   local f
   for f in data_model/create_schema_and_tables data_generation/generate_sample_data \
            matching/build_matches matching/evaluate_matches \
+           matching/build_projection \
            serving/sync_facts_to_lakebase serving/reverse_sync_review_to_delta; do
     dbx workspace import "$NB_DIR/$(basename "$f")" --file "$ROOT/code/$f.py" \
       --language PYTHON --format SOURCE --overwrite
@@ -203,9 +205,26 @@ step_genie() {
     warn "Could not grant the app CAN_RUN on the Genie space - share it with service principal $APP_SP_CLIENT_ID in the Genie UI."
 }
 
+# A new Vector Search endpoint can take up to ~30 min before its first index is queryable.
+# The group close-up needs it, so wait here rather than hand over an app that errors.
+wait_for_vs_index() {
+  [[ -n "${VS_ENDPOINT:-}" ]] || return 0
+  local index="$CATALOG.$SCHEMA.part_features_vs_index" ready waited=0
+  dbx vector-search-indexes get-index "$index" >/dev/null 2>&1 ||
+    { warn "Vector Search index $index not found - run the 'vector-search' step (the map close-up needs it)."; return 0; }
+  while :; do
+    ready=$(dbx vector-search-indexes get-index "$index" -o json 2>/dev/null | jq -r '.status.ready // false') || ready=false
+    [[ "$ready" == "true" ]] && return 0
+    (( waited >= 2700 )) && { warn "Index $index still not ready after 45 min; the app will deploy, but the close-up fails until it is."; return 0; }
+    (( waited == 0 )) && log "Waiting for Vector Search index $index to be ready (a new endpoint can take ~30 min)"
+    sleep 60; waited=$((waited + 60))
+  done
+}
+
 step_app() {
   require_state APP_SP_CLIENT_ID app-setup
   require_state GENIE_SPACE_ID genie
+  wait_for_vs_index
   lakebase_conn
   local stage; stage=$(mktemp -d)
   rsync -a --exclude node_modules --exclude .venv --exclude __pycache__ "$ROOT/code/app/" "$stage/"
@@ -241,6 +260,20 @@ step_dashboard() {
   echo "Dashboard URL: ${host%/}/dashboardsv3/$DASHBOARD_ID/published"
 }
 
+# Demo: clear review state (Lakebase) so the decision strip starts at $0 validated, then
+# push the empty state to Delta so the dashboard + Genie agree.
+step_demo_reset() {
+  lakebase_conn
+  log "Clearing review_dispositions + normalized_assignments in $PGDATABASE"
+  psql -X -d "$PGDATABASE" -v ON_ERROR_STOP=1 -c "TRUNCATE review_dispositions, normalized_assignments"
+  step_sync
+}
+
+# v2: 3D projection of gold_part_features (global sample + per-block). Run 'sync app' after.
+step_projection() {
+  run_notebook build_projection "$UC_PARAMS"
+}
+
 step_vector_search() {
   [[ -n "${VS_ENDPOINT:-}" ]] || { echo "Set VS_ENDPOINT in deploy/config.env" >&2; exit 1; }
   if ! dbx vector-search-endpoints get-endpoint "$VS_ENDPOINT" >/dev/null 2>&1; then
@@ -260,14 +293,14 @@ step_vector_search() {
   fi
 }
 
-ALL_STEPS=(notebooks data lakebase app-setup sync genie app dashboard)
+ALL_STEPS=(notebooks data lakebase app-setup vector-search projection sync genie dashboard app)
 
 [[ $# -gt 0 ]] || { sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
 [[ "$1" == "all" ]] && set -- "${ALL_STEPS[@]}"
 
 for step in "$@"; do
   case "$step" in
-    notebooks|data|lakebase|app-setup|sync|genie|app|dashboard|vector-search)
+    notebooks|data|lakebase|app-setup|sync|genie|app|dashboard|vector-search|projection|demo-reset)
       "step_${step//-/_}" ;;
     *) echo "Unknown step: $step" >&2; exit 1 ;;
   esac
