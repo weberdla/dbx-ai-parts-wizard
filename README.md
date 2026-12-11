@@ -21,11 +21,14 @@ duplicates and ground-truth labels).
 - **Delta tables** in Unity Catalog (`<catalog>.ai_parts_wizard`) — master data, features,
   match groups, evaluation metrics.
 - **Lakebase** (Postgres) — low-latency serving copies + review state written by the app.
-- **Databricks App** (React + FastAPI) — Match Queue, Group Detail (supplier price gaps,
-  dispositions, enterprise part-number assignment), an **Ask Genie** drawer, and a 3D
-  **Similarity Map** of the part vectors (whole catalog → one block → a true-distance close-up of
-  a single match group, with live Vector Search neighbors). A decision strip frames the flow:
-  ask → AI identifies → people validate → value quantified.
+- **Databricks App** (React + FastAPI) — opens on an **Ask Genie** home: ask a question in plain
+  language, watch the live progress steps, and click a match to open the group workspace (a 3D
+  true-distance close-up of the matching parts, or a parts table with supplier price gaps,
+  approve/dismiss, and enterprise part-number assignment). A **Match Queue** lists every group by
+  annual savings, and **How matching works** shows one part family's vectors in 3D with live
+  Vector Search neighbors. A decision strip frames the flow: ask → AI identifies → people
+  validate → value quantified. Light/dark theme toggle; *Settings → Reset demo data* clears
+  approvals before a demo.
 - **Genie space** — natural-language Q&A over the catalog.
 - **AI/BI dashboard** — business benefit (savings) + matching-engine quality.
 - **Vector Search** endpoint + index over the part vectors (live nearest neighbors in the map).
@@ -38,9 +41,10 @@ cp deploy/config.env.example deploy/config.env   # set profile, catalog, warehou
 deploy/deploy.sh all
 ```
 
-A full deploy takes about **30–60 minutes**, mostly unattended: most of it is the serverless
-jobs that generate the data and run the matcher (the matcher alone is ~15–30 min). Re-running
-individual steps later takes minutes.
+A full deploy takes about **30–60 minutes** and runs unattended, start to finish: most of it is
+the serverless jobs that generate the data and run the matcher, plus waiting for a new Vector
+Search endpoint to come online. You need the Databricks CLI, `jq`, `rsync` and `psql`, plus an
+existing catalog and a SQL warehouse. Re-running individual steps later takes minutes.
 
 See **[`DEPLOY.md`](DEPLOY.md)** for prerequisites, what each step does, and how to tear down.
 

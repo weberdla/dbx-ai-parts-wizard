@@ -66,14 +66,12 @@ steps in order (you can also run any of them on their own, e.g.
 | `dashboard` | Creates (or updates) and publishes the dashboard. Prints the **dashboard URL**. | seconds |
 | `app` | Renders `code/app/app.yaml` with your Lakebase host / SP / Genie space / dashboard, waits for the Vector Search index to be ready (first deploy only), uploads the app and deploys it. Prints the **app URL**. | a few min |
 
-Before a demo run:
+Open the app URL. It opens on the Ask Genie home; the **Match Queue** should show ~25K match
+groups sorted by annual savings (~$36M/yr in total).
 
-```bash
-deploy/deploy.sh demo-reset   # clear review state (approvals) so the decision strip starts at $0 validated
-```
-
-Open the app URL and you should see ~25K match groups in the queue, sorted by annual
-savings (~$36M/yr in total).
+Before a demo run, clear review state (approvals) so the decision strip starts at $0 validated:
+*Settings (⚙) → Reset demo data* in the app, or `deploy/deploy.sh demo-reset` (which also
+re-syncs the Delta copy for the dashboard and Genie).
 
 ## Day-2 operations
 
