@@ -80,7 +80,7 @@ export default function App() {
 
   // App-wide light/dark theme (the map follows it). Applied to <html> so the page background matches.
   const [theme, setTheme] = useState<ThemeName>(
-    () => ((localStorage.getItem('apw.theme') || localStorage.getItem('apw.mapTheme')) as ThemeName) || 'dark'
+    () => ((localStorage.getItem('apw.theme') || localStorage.getItem('apw.mapTheme')) as ThemeName) || 'light'
   );
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
